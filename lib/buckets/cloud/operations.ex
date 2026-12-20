@@ -292,12 +292,9 @@ defmodule Buckets.Cloud.Operations do
     }
 
     Telemetry.span([:buckets, :cloud, :copy], metadata, fn ->
-      same_cloud? =
-        source_adapter == dest_adapter and
-          source_config[:bucket] == dest_config[:bucket]
-
       result =
-        if same_cloud? and function_exported?(dest_adapter, :copy, 3) do
+        if same_cloud?(source_config, dest_config) and
+             function_exported?(dest_adapter, :copy, 3) do
           Buckets.copy(object.location.path, destination_path, dest_config)
         else
           with {:ok, data} <- Buckets.get(object.location.path, source_config) do
@@ -348,6 +345,12 @@ defmodule Buckets.Cloud.Operations do
   end
 
   ## Private
+
+  # An adapter can only copy within one bucket of one account. The config tells which that
+  # is: all of it, except where in the bucket to store and how to upload.
+  defp same_cloud?(config, other_config), do: storage(config) == storage(other_config)
+
+  defp storage(config), do: config |> Keyword.drop([:path, :uploader]) |> Enum.sort()
 
   # Adapters only see a config without :adapter and with per-call options mixed
   # in, so the location they return can't be used for later operations.
