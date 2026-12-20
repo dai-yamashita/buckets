@@ -7,6 +7,7 @@ defmodule Buckets.AdapterTest do
     Code.ensure_loaded!(Buckets.Adapters.Volume)
     Code.ensure_loaded!(Buckets.Adapters.S3)
     Code.ensure_loaded!(Buckets.Adapters.GCS)
+    Code.ensure_loaded!(Buckets.Adapters.AzureBlob)
     :ok
   end
 
@@ -19,6 +20,11 @@ defmodule Buckets.AdapterTest do
     test "S3 adapter does not export child_spec/2" do
       # S3 doesn't need supervised processes
       refute function_exported?(Buckets.Adapters.S3, :child_spec, 2)
+    end
+
+    test "AzureBlob adapter does not export child_spec/2" do
+      # Every request is authorized by a signature, which needs no processes
+      refute function_exported?(Buckets.Adapters.AzureBlob, :child_spec, 2)
     end
 
     test "GCS adapter returns child spec for auth server" do

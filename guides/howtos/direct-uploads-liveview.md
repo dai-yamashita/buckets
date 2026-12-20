@@ -20,7 +20,7 @@ Enable direct uploads by setting the `uploader` option:
 config :my_app, MyApp.Cloud,
   adapter: Buckets.Adapters.S3,
   bucket: "my-uploads",
-  uploader: "S3",  # or "GCS" for Google Cloud Storage
+  uploader: "S3",  # or "GCS" for Google Cloud Storage, "AzureBlob" for Azure Blob Storage
   # ... other config
 ```
 
@@ -79,6 +79,57 @@ defmodule MyAppWeb.UploadLive do
   end
 end
 ```
+
+### 3. JavaScript Uploader
+
+The map that `live_upload/2` returns, `%{uploader: ..., url: ...}`, reaches the browser as `entry.meta`. The browser looks up the uploader named by `entry.meta.uploader` in the `uploaders` option of `LiveSocket`. Buckets doesn't ship one, so you add it to your app.
+
+The one difference from an uploader for an S3 or GCS signed URL is the `x-ms-blob-type: BlockBlob` header. Azure Blob requires it on every upload and rejects the request without it. See [Put Blob](https://learn.microsoft.com/en-us/rest/api/storageservices/put-blob).
+
+For `uploader: "AzureBlob"`, create `assets/js/uploaders.js`. It sends the file to `entry.meta.url` with a `PUT`:
+
+```javascript
+let Uploaders = {}
+
+Uploaders.AzureBlob = function(entries, onViewError){
+  entries.forEach(entry => {
+    let xhr = new XMLHttpRequest()
+    onViewError(() => xhr.abort())
+    // Azure Blob answers 201 Created when the blob has been written
+    xhr.onload = () => xhr.status === 201 ? entry.progress(100) : entry.error()
+    xhr.onerror = () => entry.error()
+    xhr.upload.addEventListener("progress", (event) => {
+      if(event.lengthComputable){
+        let percent = Math.round((event.loaded / event.total) * 100)
+        if(percent < 100){ entry.progress(percent) }
+      }
+    })
+
+    xhr.open("PUT", entry.meta.url, true)
+    xhr.setRequestHeader("x-ms-blob-type", "BlockBlob")
+    xhr.send(entry.file)
+  })
+}
+
+export default Uploaders
+```
+
+`entry.progress/1` reports progress to the LiveView, and `entry.error/0` fails the entry with `:external_client_failure` (see [Error Handling](#error-handling)). From LiveView 1.2.10 on, you can also call `entry.onCancel(() => xhr.abort())` to stop the request when the user cancels the entry.
+
+Then pass the uploaders to `LiveSocket` in `assets/js/app.js`:
+
+```javascript
+import Uploaders from "./uploaders"
+
+let liveSocket = new LiveSocket("/live", Socket, {
+  params: {_csrf_token: csrfToken},
+  uploaders: Uploaders
+})
+```
+
+For S3, use the uploader under "Direct to S3-Compatible" in the Phoenix guide on [External uploads](https://hexdocs.pm/phoenix_live_view/external-uploads.html). The one under "Direct to S3" posts a form, which does not work with the signed URLs of Buckets.
+
+Set up the CORS rules in [CORS Configuration](#cors-configuration) before you try an upload. Without them the browser blocks the request, and the error shows only in the browser console.
 
 ## Multiple File Uploads
 
@@ -163,3 +214,19 @@ For direct uploads to work, configure CORS on your bucket:
   }
 ]
 ```
+
+### Azure Blob CORS
+
+CORS rules belong to the Blob service of the storage account, not to a container. The uploader above sends the `x-ms-blob-type` header, and the browser adds a `content-type` header from the file's type, so both must be allowed:
+
+```sh
+az storage cors add --services b --methods PUT \
+  --origins https://myapp.com \
+  --allowed-headers x-ms-blob-type content-type \
+  --max-age 3600 \
+  --account-name mystorageaccount
+```
+
+`--origins` takes the origin of your own page, such as `https://myapp.com`, or `http://localhost:4000` during development.
+
+Without `--account-key`, the Azure CLI looks up an account key with your `az login` session. To set the rule on Azurite, use `--account-name devstoreaccount1` and also pass `--account-key` and `--service-endpoint http://127.0.0.1:10000/devstoreaccount1`.

@@ -25,3 +25,7 @@ end
 defmodule TestCloud.Cloudflare do
   use Buckets.Cloud, otp_app: :buckets
 end
+
+defmodule TestCloud.AzureBlob do
+  use Buckets.Cloud, otp_app: :buckets
+end

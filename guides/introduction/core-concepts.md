@@ -24,6 +24,7 @@ Adapters implement the actual storage operations for different backends:
 - **`Buckets.Adapters.Volume`** - Local filesystem (great for development)
 - **`Buckets.Adapters.S3`** - Amazon S3 and compatible services
 - **`Buckets.Adapters.GCS`** - Google Cloud Storage
+- **`Buckets.Adapters.AzureBlob`** - Azure Blob Storage
 
 Each adapter has its own configuration requirements and capabilities.
 
@@ -88,6 +89,7 @@ Adapters that use supervised processes:
 Adapters without supervised processes:
 - Volume
 - S3
+- AzureBlob
 
 ## Configuration
 

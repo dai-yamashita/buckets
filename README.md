@@ -18,6 +18,7 @@ Supports:
 - [x] Cloudflare R2 ([`Buckets.Adapters.S3`](./lib/buckets/adapters/s3.ex) with `provider: :cloudflare`)
 - [x] DigitalOcean Spaces ([`Buckets.Adapters.S3`](./lib/buckets/adapters/s3.ex) with `provider: :digitalocean`)
 - [x] Tigris ([`Buckets.Adapters.S3`](./lib/buckets/adapters/s3.ex) with `provider: :tigris`)
+- [x] Azure Blob Storage ([`Buckets.Adapters.AzureBlob`](./lib/buckets/adapters/azure_blob.ex))
 
 Features:
 
@@ -113,6 +114,18 @@ config :my_app, MyApp.Cloud,
   path: "production/files",
   # Optional: uploader module for LiveView direct uploads
   uploader: "S3"
+
+# Alternative production - Azure Blob Storage
+config :my_app, MyApp.Cloud,
+  adapter: Buckets.Adapters.AzureBlob,
+  # The name of an existing container. Buckets does not create it.
+  bucket: "my-app-production",
+  account_name: System.fetch_env!("AZURE_STORAGE_ACCOUNT"),
+  account_key: System.fetch_env!("AZURE_STORAGE_KEY"),
+  # Optional: base path within bucket
+  path: "production/files",
+  # Optional: uploader module for LiveView direct uploads
+  uploader: "AzureBlob"
 ```
 
 ## Core Concepts
@@ -127,6 +140,7 @@ The entrypoint to using Buckets is through a `Cloud`, which you declare in your 
 - `Buckets.Adapters.Volume` - Local filesystem storage
 - `Buckets.Adapters.GCS` - Google Cloud Storage
 - `Buckets.Adapters.S3` - Amazon S3 and S3-compatible services
+- `Buckets.Adapters.AzureBlob` - Azure Blob Storage
 
 ### Object Lifecycle
 
@@ -195,7 +209,7 @@ config :my_app, MyApp.Cloud,
   adapter: Buckets.Adapters.S3,
   bucket: "my-uploads",
   # Required for LiveView uploads - use the uploader that matches your adapter
-  uploader: "S3",  # Use "GCS" for Google Cloud Storage, "S3" for S3/R2/Spaces/Tigris
+  uploader: "S3",  # Use "GCS" for Google Cloud Storage, "AzureBlob" for Azure Blob Storage, "S3" for S3/R2/Spaces/Tigris
   # ... other configuration
 ```
 
@@ -359,7 +373,7 @@ def start(_type, _args) do
 end
 ```
 
-Only GCS uses a supervised process, an authentication server that shares one access token between all processes. GCS also works without it. Volume and S3-based adapters have no supervised processes, so their Cloud modules only start an empty supervisor and you can leave them out.
+Only GCS uses a supervised process, an authentication server that shares one access token between all processes. GCS also works without it. Volume, S3-based and Azure Blob adapters have no supervised processes, so their Cloud modules only start an empty supervisor and you can leave them out.
 
 Then choose the appropriate Cloud module for different use cases:
 
@@ -504,6 +518,7 @@ Different adapters may return specific error types:
 
 - **GCS**: Authentication errors, quota exceeded, bucket not found
 - **S3**: Access denied, region mismatch, signature errors
+- **Azure Blob**: A wrong account key returns `{:error, {:http_error, 403, body}}`. A missing container returns `{:error, :not_found}`, the same as a missing object
 - **Volume**: File system errors, permission denied, disk full
 
 Always check your adapter's documentation for specific error conditions.
@@ -523,6 +538,7 @@ mix test --include live_s3           # Amazon S3
 mix test --include live_cloudflare   # Cloudflare R2
 mix test --include live_digitalocean # DigitalOcean Spaces
 mix test --include live_tigris       # Tigris
+mix test --include live_azure        # Azure Blob Storage, or Azurite
 
 # Run live tests for multiple adapters
 mix test --include live_gcs --include live_s3
@@ -545,12 +561,16 @@ secret/
 ├── digitalocean/
 │   ├── AWS_ACCESS_KEY_ID
 │   └── AWS_SECRET_ACCESS_KEY
-└── tigris/
-    ├── AWS_ACCESS_KEY_ID
-    └── AWS_SECRET_ACCESS_KEY
+├── tigris/
+│   ├── AWS_ACCESS_KEY_ID
+│   └── AWS_SECRET_ACCESS_KEY
+└── azure/
+    ├── AZURE_STORAGE_ACCOUNT
+    ├── AZURE_STORAGE_KEY
+    └── AZURE_STORAGE_BLOB_ENDPOINT  # optional, for Azurite
 ```
 
-Each `AWS_*` file contains only the credential value. File contents are used
+Each `AWS_*` and `AZURE_*` file contains only the credential value. File contents are used
 verbatim, so write them without a trailing newline:
 
 ```sh
@@ -563,3 +583,43 @@ tests are skipped automatically — you only need to set up the providers you
 want to test against. Note that bucket names, regions, and endpoints for the
 live test environments are defined in `config/test.exs`; adjust them there if
 you are testing against your own accounts.
+
+### Azure Blob Storage with Azurite
+
+The Azure live tests can run against [Azurite](https://learn.microsoft.com/en-us/azure/storage/common/storage-use-azurite),
+Microsoft's local emulator of the Blob service, so you don't need an Azure account.
+
+1. Start Azurite:
+
+   ```sh
+   docker run -p 127.0.0.1:10000:10000 mcr.microsoft.com/azure-storage/azurite \
+     azurite-blob --blobHost 0.0.0.0
+   ```
+
+2. Fill `secret/azure/` with the well-known development account `devstoreaccount1`
+   and its key, which Azurite accepts. The key is published under
+   [Use a well-known storage account and key](https://learn.microsoft.com/en-us/azure/storage/common/storage-connect-azurite#use-a-well-known-storage-account-and-key).
+   Azurite puts the account name in the URL path of the endpoint:
+
+   ```sh
+   mkdir -p secret/azure
+   printf '%s' "devstoreaccount1" > secret/azure/AZURE_STORAGE_ACCOUNT
+   printf '%s' "<account key>" > secret/azure/AZURE_STORAGE_KEY
+   printf '%s' "http://127.0.0.1:10000/devstoreaccount1" > secret/azure/AZURE_STORAGE_BLOB_ENDPOINT
+   ```
+
+3. Create the container `ex-buckets-test`, which the tests use. Buckets does not
+   create containers. This needs the [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli):
+
+   ```sh
+   az storage container create --name ex-buckets-test \
+     --account-name "$(cat secret/azure/AZURE_STORAGE_ACCOUNT)" \
+     --account-key "$(cat secret/azure/AZURE_STORAGE_KEY)" \
+     --blob-endpoint "$(cat secret/azure/AZURE_STORAGE_BLOB_ENDPOINT)"
+   ```
+
+4. Run the tests:
+
+   ```sh
+   mix test --include live_azure
+   ```

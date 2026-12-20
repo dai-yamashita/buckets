@@ -81,7 +81,8 @@ defmodule Buckets.MixProject do
         Adapters: [
           Buckets.Adapters.Volume,
           Buckets.Adapters.S3,
-          Buckets.Adapters.GCS
+          Buckets.Adapters.GCS,
+          Buckets.Adapters.AzureBlob
         ],
         "Adapter Specification": [
           Buckets.Adapter
@@ -101,6 +102,7 @@ defmodule Buckets.MixProject do
           Buckets.Adapters.GCS.Auth,
           Buckets.Adapters.GCS.AuthServer,
           Buckets.Adapters.GCS.Signature,
+          Buckets.Adapters.AzureBlob.SAS,
           Buckets.Location.NotConfigured
         ]
       ]

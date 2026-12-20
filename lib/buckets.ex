@@ -6,13 +6,14 @@ defmodule Buckets do
 
   Buckets provides a unified API for working with file storage across different
   cloud providers. Whether you're using local filesystem storage for development,
-  Google Cloud Storage, Amazon S3, or other S3-compatible providers, Buckets
-  offers a consistent interface with powerful features.
+  Google Cloud Storage, Azure Blob Storage, Amazon S3, or other S3-compatible providers,
+  Buckets offers a consistent interface with powerful features.
 
   ## Features
 
   - **Multiple Storage Adapters** - Support for filesystem, Google Cloud Storage,
-    Amazon S3, and S3-compatible providers (Cloudflare R2, DigitalOcean Spaces, Tigris)
+    Azure Blob Storage, Amazon S3, and S3-compatible providers (Cloudflare R2,
+    DigitalOcean Spaces, Tigris)
   - **Direct Uploads** - Upload files directly from browsers to cloud storage,
     bypassing your Phoenix server
   - **Signed URLs** - Generate time-limited, secure URLs for private files
@@ -73,6 +74,7 @@ defmodule Buckets do
   - `Buckets.Adapters.Volume` - Local filesystem storage
   - `Buckets.Adapters.S3` - Amazon S3 and S3-compatible services
   - `Buckets.Adapters.GCS` - Google Cloud Storage
+  - `Buckets.Adapters.AzureBlob` - Azure Blob Storage
 
   See the adapter modules for specific configuration options.
 

@@ -87,3 +87,28 @@ if secrets = s3_secrets.("tigris") do
            path: "test/objects"
          ] ++ secrets
 end
+
+# Azure Blob Storage, or Azurite when the endpoint is given
+azure_secrets =
+  with {:ok, account_name} <- File.read("secret/azure/AZURE_STORAGE_ACCOUNT"),
+       {:ok, account_key} <- File.read("secret/azure/AZURE_STORAGE_KEY") do
+    endpoint_url =
+      case File.read("secret/azure/AZURE_STORAGE_BLOB_ENDPOINT") do
+        {:ok, endpoint_url} -> endpoint_url
+        {:error, _reason} -> nil
+      end
+
+    [account_name: account_name, account_key: account_key, endpoint_url: endpoint_url]
+  else
+    _ -> nil
+  end
+
+if secrets = azure_secrets do
+  config :buckets,
+         TestCloud.AzureBlob,
+         [
+           adapter: Buckets.Adapters.AzureBlob,
+           bucket: "ex-buckets-test",
+           path: "test/objects"
+         ] ++ secrets
+end

@@ -27,7 +27,7 @@ download_url = to_string(signed_url)
 
 ### Custom Expiration
 
-By default, download URLs expire after 60 seconds with the S3 adapter and after 1 hour with the GCS adapter. Upload URLs expire after 15 minutes with both. URLs from the Volume adapter do not expire.
+By default, download URLs expire after 60 seconds with the S3 adapter and after 1 hour with the GCS and Azure Blob adapters. Upload URLs expire after 15 minutes with all three. URLs from the Volume adapter do not expire.
 
 Use `:expires_in` to set the expiration in seconds:
 
@@ -60,6 +60,8 @@ object = Buckets.Object.new(
   for_upload: true
 )
 ```
+
+An upload to an Azure Blob URL is a `PUT` that must also send the header `x-ms-blob-type: BlockBlob`.
 
 ## Use Cases
 

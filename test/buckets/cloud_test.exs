@@ -5,6 +5,8 @@ defmodule Buckets.CloudTest do
                      "requires credentials in secret/gcs"
   @skip_unless_s3 Application.compile_env(:buckets, TestCloud.S3) == nil and
                     "requires credentials in secret/s3"
+  @skip_unless_azure Application.compile_env(:buckets, TestCloud.AzureBlob) == nil and
+                       "requires credentials in secret/azure"
 
   describe "expires_in" do
     setup do
@@ -96,6 +98,35 @@ defmodule Buckets.CloudTest do
 
       assert {:ok, object} = TestCloud.S3.load(object, force: true)
       assert {:data, _data} = object.data
+    end
+
+    @tag :live
+    @tag :live_azure
+    @tag skip: @skip_unless_azure
+
+    test "inserts, copies and deletes path in azure" do
+      assert {:ok, %{stored?: true} = object} =
+               TestCloud.AzureBlob.insert("priv/simple.pdf")
+
+      assert object.location.path =~ "test/objects/"
+
+      object = %{object | data: nil}
+
+      assert {:ok, object} = TestCloud.AzureBlob.load(object, to: {:tmp, "_scope"})
+      assert {:file, _path} = object.data
+
+      assert {:ok, object} = TestCloud.AzureBlob.load(object, force: true)
+      assert {:data, data} = object.data
+
+      assert {:ok, copied} =
+               TestCloud.AzureBlob.copy(object, "test/objects/copied/#{object.uuid}.pdf")
+
+      assert {:ok, ^data} = TestCloud.AzureBlob.read(copied)
+
+      for object <- [%{object | data: nil}, copied] do
+        assert {:ok, %{stored?: false}} = TestCloud.AzureBlob.delete(object)
+        assert {:error, :not_found} = TestCloud.AzureBlob.read(object)
+      end
     end
 
     test "inserts path" do
